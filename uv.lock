@@ -6,6 +6,7 @@ requires-python = "==3.12.*"
 members = [
     "chaosagent-agent-configurations",
     "chaosagent-agent-runtime",
+    "chaosagent-benchmark-runner",
     "chaosagent-control-plane",
     "chaosagent-demo-runner",
     "chaosagent-evaluators",
@@ -123,6 +124,47 @@ requires-dist = [
     { name = "chaosagent-telemetry", editable = "packages/telemetry" },
     { name = "chaosagent-tool-gateway", editable = "packages/tool-gateway" },
     { name = "jsonschema", specifier = "==4.26.0" },
+    { name = "sqlalchemy", specifier = "==2.0.52" },
+]
+
+[[package]]
+name = "chaosagent-benchmark-runner"
+version = "0.1.0"
+source = { editable = "apps/benchmark-runner" }
+dependencies = [
+    { name = "chaosagent-agent-configurations" },
+    { name = "chaosagent-agent-runtime" },
+    { name = "chaosagent-demo-runner" },
+    { name = "chaosagent-evaluators" },
+    { name = "chaosagent-evidence" },
+    { name = "chaosagent-exports" },
+    { name = "chaosagent-faults" },
+    { name = "chaosagent-fixtures" },
+    { name = "chaosagent-persistence" },
+    { name = "chaosagent-policies" },
+    { name = "chaosagent-provider-openai" },
+    { name = "chaosagent-scenarios" },
+    { name = "jsonschema" },
+    { name = "rfc8785" },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "chaosagent-agent-configurations", editable = "packages/agent-configurations" },
+    { name = "chaosagent-agent-runtime", editable = "packages/agent-runtime" },
+    { name = "chaosagent-demo-runner", editable = "apps/demo-runner" },
+    { name = "chaosagent-evaluators", editable = "packages/evaluators" },
+    { name = "chaosagent-evidence", editable = "packages/evidence" },
+    { name = "chaosagent-exports", editable = "packages/exports" },
+    { name = "chaosagent-faults", editable = "packages/faults" },
+    { name = "chaosagent-fixtures", editable = "packages/fixtures" },
+    { name = "chaosagent-persistence", editable = "packages/persistence" },
+    { name = "chaosagent-policies", editable = "packages/policies" },
+    { name = "chaosagent-provider-openai", editable = "packages/providers-openai" },
+    { name = "chaosagent-scenarios", editable = "packages/scenarios" },
+    { name = "jsonschema", specifier = "==4.26.0" },
+    { name = "rfc8785", specifier = "==0.1.4" },
     { name = "sqlalchemy", specifier = "==2.0.52" },
 ]
 

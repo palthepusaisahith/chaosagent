@@ -1,0 +1,30 @@
+{
+  "schema_version": "chaosagent.agent-configuration/v0",
+  "agent_configuration_id": "shipment-refund.live-gpt-4.1-2025-04-14",
+  "revision": "1",
+  "provider": "openai",
+  "adapter": {
+    "id": "openai-responses",
+    "version": "v0"
+  },
+  "model": "gpt-4.1-2025-04-14",
+  "compatibility_profile": "openai-responses-stateless-non-reasoning/v0",
+  "token_accounting": {
+    "schema_version": "chaosagent.token-accounting/v0",
+    "schedule_id": "openai.standard-gpt-4.1-2025-04-14",
+    "revision": "2026-09-28",
+    "model": "gpt-4.1-2025-04-14",
+    "unit": "microusd",
+    "tokens_per_rate_unit": 1000000,
+    "rounding": "ceiling_per_response",
+    "input_rate_microusd": 2000000,
+    "cached_input_rate_microusd": 500000,
+    "output_rate_microusd": 8000000
+  },
+  "timeout_ms": 60000,
+  "max_output_tokens": 1024,
+  "temperature": 0,
+  "parallel_tool_calls": false,
+  "store": false,
+  "max_retries": 0
+}

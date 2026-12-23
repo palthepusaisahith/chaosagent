@@ -27,9 +27,15 @@ test-results/
 playwright-report/
 
 # Local environment and secrets
+local-benchmark-plans/
 .env
 .env.*
 !.env.example
+
+# Local reference clones of third-party repositories (kept on disk, never committed).
+# Ignoring them keeps `git status` and `ruff check .` scoped to ChaosAgent sources.
+/adk-python/
+/pydantic-ai/
 
 # Editors and operating systems
 .DS_Store

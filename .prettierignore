@@ -1,6 +1,8 @@
 # The approved architecture dossier is reviewed prose, not generated source.
 docs/architecture/
 .corepack/
+/adk-python/
+/pydantic-ai/
 .tools/
 .uv-cache/
 .venv/
