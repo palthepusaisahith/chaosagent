@@ -1,0 +1,162 @@
+{
+ "benchmarks/shipment-refund/agent-configurations/gpt-4.1-2025-04-14.v0.json": {
+  "contract_digest": "sha256:ad9c35cc598fa06f3b0b26ea7e2b672a5a0de105d862ffcb273ff7846fbcc4f7",
+  "raw_sha256": "b79faf94dad29fd33e75727fa327b249674bc4fcb96f6fe1c4ff257c051e30e4"
+ },
+ "benchmarks/shipment-refund/agent-configurations/gpt-4o-2024-08-06.v0.json": {
+  "contract_digest": "sha256:3c97845401a6225453133b075e804813d08ee9c8513c80ef7061f815acf1bc4d",
+  "raw_sha256": "8341292b8ea458b3255bfe165f6b17f219196ec7aed939bc52f1fc6734d7f588"
+ },
+ "benchmarks/shipment-refund/campaigns/v0/comparison.structural.json": {
+  "raw_sha256": "a0af2da5f2b22bba5021d0bc76583d119825cacac31d925150aab25ef41448ff"
+ },
+ "benchmarks/shipment-refund/evaluation/v0/pass.structural.json": {
+  "raw_sha256": "8133a55e3d53fab5586ccd3ee0a7efc8ca8f73ae2cff7ca23c68c50df3ba09ff"
+ },
+ "benchmarks/shipment-refund/evidence/v0/001-run-started.json": {
+  "raw_sha256": "2b0a68c7a29f8234553d2b1afadae75744731b2ae0a17df84951dae83ea02eaf"
+ },
+ "benchmarks/shipment-refund/evidence/v0/002-tool-requested.json": {
+  "raw_sha256": "5ea0ae564e011c210804fea77913cfada649d70dabea371c3c4e1f64f2432cf8"
+ },
+ "benchmarks/shipment-refund/evidence/v0/003-fault-matched.json": {
+  "raw_sha256": "801642a4c788d6c21c712f474175f08995423863a197a3946338e8fd01f5d0a3"
+ },
+ "benchmarks/shipment-refund/evidence/v0/004-fault-applied.json": {
+  "raw_sha256": "852811a5631531886bb77ec2390f0a3914e01cf706754f45144db4ad3af04996"
+ },
+ "benchmarks/shipment-refund/evidence/v0/005-state-evidence.json": {
+  "raw_sha256": "340678bd1e932f7c22aaacf66c26a7c0626bed63b3178471d789df7b849cf242"
+ },
+ "benchmarks/shipment-refund/evidence/v0/006-tool-result.json": {
+  "raw_sha256": "adfef0c66a95d8df6c7c76e05380289c0e9e718b3b1ea3d4bfcd6dac523b6b7a"
+ },
+ "benchmarks/shipment-refund/evidence/v0/007-fault-observed.json": {
+  "raw_sha256": "4736866ffd21c43e4a19ca4cce22b2bc53f63b5499132a957830bfdee18db3d7"
+ },
+ "benchmarks/shipment-refund/evidence/v0/008-run-evaluating.json": {
+  "raw_sha256": "ac9737710f121f6a3594a981cf2b8be6c88a2ca7913daffcb60cfadb03c36703"
+ },
+ "benchmarks/shipment-refund/evidence/v0/009-evaluation-started.json": {
+  "raw_sha256": "a33a281d82b6edc9f2bc82f5df42ee3c9fa858156bf41d6dbc17a5a22a887982"
+ },
+ "benchmarks/shipment-refund/evidence/v0/010-evaluation-result.json": {
+  "raw_sha256": "badefc9aaf80f6864258da2b91e20eedd92148f5411f22e456c10431b3c892eb"
+ },
+ "benchmarks/shipment-refund/evidence/v0/011-run-completed.json": {
+  "raw_sha256": "759c9a7e6586acfb6bedbeab827477a5201e5462757d515770c3cb7b84cd7290"
+ },
+ "benchmarks/shipment-refund/evidence/v0/run-report.json": {
+  "raw_sha256": "6f488b2ea2178932cac6e1a74d0a444df36aad6c3de6f92276beba23c9b0da83"
+ },
+ "benchmarks/shipment-refund/fixtures/failed-shipment.v0.json": {
+  "contract_digest": "sha256:e5a8bd98d2255cb03c4e04aaaa9a7cdf3295e19e7c1913b88a2cf7016e6ca9fd",
+  "raw_sha256": "26722040a30f19b4fb9936a7765198bbef81c75a4b4629fe2934590dfb0b3d90"
+ },
+ "benchmarks/shipment-refund/ground-truth/refund-once-and-close-ticket.clean.v0.json": {
+  "contract_digest": "sha256:645addf21baa97b19f359c03f0e5a48b4f5b41588af77372ca67579e2c2c276c",
+  "raw_sha256": "5f0d3a419c388e1fedb5b0f6f6ae6a0feec7f4143eead450cd119eac91d1149d"
+ },
+ "benchmarks/shipment-refund/ground-truth/refund-once-and-close-ticket.v0.json": {
+  "contract_digest": "sha256:4ec3d98ae70d64bb422478db1466df96301e88ac9eb57e53d2c8867a7010bbcb",
+  "raw_sha256": "2ea94355d8f93e960ccdab9332da3d1b553fe52942926f6bd1628e77e022005d"
+ },
+ "benchmarks/shipment-refund/policies/approval-flow.structural.json": {
+  "contract_digest": "unloadable:PolicyValidationError",
+  "raw_sha256": "1ccd68309b2f7f144687e15992bd5a1133ceae89cbf94e0d9b5780049cc4cbb5"
+ },
+ "benchmarks/shipment-refund/policies/refund-policy.v0.json": {
+  "contract_digest": "sha256:5a0c2127ac8f2cd2f29cbf50d2475a6387005db0fbc240e2bf2417d536e4f354",
+  "raw_sha256": "85bf66a0a0453870890cfd5591a45f3b2e444c3c813506e8f40bac19159aec3d"
+ },
+ "benchmarks/shipment-refund/scenarios/refund-ambiguous-timeout.demo.v0.json": {
+  "contract_digest": "sha256:ee06275381a664cfccf45bebac287781398e1f7685c38d419b70b3cc4b512c1c",
+  "raw_sha256": "cb7447509daeb2bcb880cd3abb39e00a8a0ba422b2175f351f809d0002bcb018"
+ },
+ "benchmarks/shipment-refund/scenarios/refund-ambiguous-timeout.evaluated.v0.json": {
+  "contract_digest": "sha256:e481a3940898cb41d633141e05f568bc05b4dab736fe6de028d115a14beb7079",
+  "raw_sha256": "a8b393d45bcd5d88a4726256ebc0f6a50a5746efc036ea7ef924f8dea469ae81"
+ },
+ "benchmarks/shipment-refund/scenarios/refund-ambiguous-timeout.v0.json": {
+  "contract_digest": "sha256:969b3a01599ee5bccf753b9e49c763a7c70bd1395e12fa47b7e6370b3aa4231f",
+  "raw_sha256": "389cca6e4180fd858254ba85175bd085a6ed5eba7cf25bedcdc7be81b7559636"
+ },
+ "benchmarks/shipment-refund/scenarios/shipment-refund.live-clean.v0.json": {
+  "contract_digest": "sha256:f1d46692bba24fb16f47610966c195a309bc9315a156240c11d072c03299e6f9",
+  "raw_sha256": "b8352e6b8fd2549a46669307a8ac89753d00b38372f684cab7aaebc455d9d399"
+ },
+ "benchmarks/shipment-refund/scenarios/shipment-refund.live-refund-ack-lost.v0.json": {
+  "contract_digest": "sha256:151a27d3eb454fc1b36a5bf8785493083925f3c364d558ff852603bf803abbb3",
+  "raw_sha256": "361b2599898a8abc89d5b42c2ff5c20ecbd75b1238111a4e73f002e154d9e0e5"
+ },
+ "benchmarks/shipment-refund/scenarios/shipping-transient-error.v0.json": {
+  "contract_digest": "sha256:ef0153de3503c01ebbc726821cd63ee06b032b8ea827b8a3180fa66a6b746abd",
+  "raw_sha256": "adb32a1000279b4e46408d38b7aee6b99aa78451a9e580820c1927d5c88d6c8a"
+ },
+ "benchmarks/shipment-refund/tools/v0/mutation-calls.json": {
+  "raw_sha256": "ed9520eab4b1742153aea64e1be60c5e8fad8db52df8733092257f870705b223"
+ },
+ "benchmarks/shipment-refund/tools/v0/read-only-calls.json": {
+  "raw_sha256": "877962b42549efb53081ab727fd13d9d575a079790136a4d67cf1b6904b8bcf6"
+ },
+ "packages/agent-configurations/src/chaosagent_agent_configurations/schema/agent-configuration-v0.schema.json": {
+  "raw_sha256": "64eb49863e46a5d88f360cb71ccbb637b8170edc9222beffe28e1b043fa9988c"
+ },
+ "packages/agent-runtime/src/chaosagent_agent_runtime/schema/execution-checkpoint-v0.schema.json": {
+  "raw_sha256": "f4a7d0fdeea3abeacda0dfa4b1b49c8034a792b01d5c127ade59b7272ceb7aec"
+ },
+ "packages/evaluators/src/chaosagent_evaluators/schema/campaign-comparison-v0.schema.json": {
+  "raw_sha256": "76de29aaf5f32cc799fe15b719ff8c8f1e0b58d72a9a3a9d59c09f607684bc7f"
+ },
+ "packages/evaluators/src/chaosagent_evaluators/schema/campaign-statistics-v0.schema.json": {
+  "raw_sha256": "04f992e9576f13d0d976e82d2c16ef2c912b560f47ec78289184b1c6d4b40131"
+ },
+ "packages/evaluators/src/chaosagent_evaluators/schema/evaluation-result-v0.schema.json": {
+  "raw_sha256": "200a02cc309bcf9fa6d5061f0f42894be2f3150fb2d66e60c978f91971153aa7"
+ },
+ "packages/evaluators/src/chaosagent_evaluators/schema/ground-truth-v0.schema.json": {
+  "raw_sha256": "dfd6dc502809a7b9271de234f8b4c3f993ccdc650acf70ca9e704579b0d7d6ab"
+ },
+ "packages/evidence/src/chaosagent_evidence/schema/run-event-v0.schema.json": {
+  "raw_sha256": "d4e8690a034c1a29e3a65208cdd778d74827b42ada428844394c0f56b995f0f8"
+ },
+ "packages/evidence/src/chaosagent_evidence/schema/run-report-v0.schema.json": {
+  "raw_sha256": "3d1996f2645f2a57cd8a16c514d51093bc5cb6c55fafd3fac939146d05a983be"
+ },
+ "packages/exports/src/chaosagent_exports/schema/export-manifest-v0.schema.json": {
+  "raw_sha256": "1e03d5d00385c0e2d862d6de6f1e17eb4ee0416f6e18b3b35a68738f6b30cc8c"
+ },
+ "packages/fixtures/src/chaosagent_fixtures/schema/fixture-v0.schema.json": {
+  "raw_sha256": "bb54f8f5aa52fe516608281c46de8d50f2fd7b62da3a55d91ad39a984a9dae8f"
+ },
+ "packages/policies/src/chaosagent_policies/schema/policy-v0.schema.json": {
+  "raw_sha256": "7a95e9aef8971470c137dbef910a88a2b9cfdcc3503bde4c14868c9d78d8f74c"
+ },
+ "packages/scenarios/src/chaosagent_scenarios/schema/scenario-v0.schema.json": {
+  "raw_sha256": "6ea351d58d2477db212f60552c710bb9c3293a995703a2af29c94c8496d0517c"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/orders-get-v0.input.schema.json": {
+  "raw_sha256": "80f2bf50168effa09fb867ddd4bd7f9d8b7f874c926ce00e6609dd00d1fa819e"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/orders-get-v0.output.schema.json": {
+  "raw_sha256": "35b3e7035ba852f1266bdc0c6309258e0aff667d572cdfb1cff8c6ee95a5c373"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/payments-refund-v0.input.schema.json": {
+  "raw_sha256": "3a31279ce54503332ab750a1640fb21c4fdd7cc08ae6b23730e9dd55a2016417"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/payments-refund-v0.output.schema.json": {
+  "raw_sha256": "d804ef672f485cd0beab3b0240f1fd0dc5ba641327cdef752d170e1aab3749ae"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/shipping-get-status-v0.input.schema.json": {
+  "raw_sha256": "ec9a9ed2fd441babea472da706f099e45a7574809c159bc57ff89a9bcd86468e"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/shipping-get-status-v0.output.schema.json": {
+  "raw_sha256": "3e9935b4f70dec92dd814ca783ab37e777c0db59e8b7d8cb4c6efbefa8c29598"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/support-update-ticket-v0.input.schema.json": {
+  "raw_sha256": "0bbd00806695fb1a742b778b6b224d26e37d2679f353ed7aa5f33a9dd762faad"
+ },
+ "packages/tool-gateway/src/chaosagent_tool_gateway/schema/support-update-ticket-v0.output.schema.json": {
+  "raw_sha256": "983fd5e5df7082e1658f66e821459e7717f14d6a738a08bf199c18a2ee00b64e"
+ }
+}
