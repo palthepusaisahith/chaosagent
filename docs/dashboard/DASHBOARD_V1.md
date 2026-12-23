@@ -6,7 +6,7 @@ machine, or Campaign authority.
 
 ## Local development
 
-Start PostgreSQL, apply migrations through `0010`, and run the control plane as
+Start PostgreSQL, apply migrations through `0011`, and run the control plane as
 described in `docs/control-plane/CONTROL_PLANE_V1.md`. Then use the repository's
 locked Node 22 and pnpm 10 toolchain:
 

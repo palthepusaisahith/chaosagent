@@ -11,7 +11,11 @@ from datetime import UTC, datetime
 from typing import Literal, cast
 
 import rfc8785
-from chaosagent_agent_configurations import AgentConfiguration, loads_agent_configuration
+from chaosagent_agent_configurations import (
+    AGENT_CONFIGURATION_V0_SCHEMA_VERSION,
+    AgentConfiguration,
+    loads_agent_configuration,
+)
 from chaosagent_evaluators import (
     EvaluationResult,
     GroundTruth,
@@ -422,6 +426,13 @@ def _add_run(
         entries.append(
             _file_entry(scenario_path, "scenario", data, redacted=redacted, source_digest=source)
         )
+    if (
+        material.agent_configuration is not None
+        and material.agent_configuration.schema_version != AGENT_CONFIGURATION_V0_SCHEMA_VERSION
+    ):
+        # Export bundle v0 is closed to provider-neutral v1 configurations (Stage 1, B4);
+        # exporting v1 Runs is planned for export bundle/manifest v1 (S1.9).
+        raise ExportIntegrityError("export bundle v0 supports only Agent Configuration v0")
     if material.agent_configuration is not None and (
         not shared_provenance or agent_path not in files_by_path
     ):

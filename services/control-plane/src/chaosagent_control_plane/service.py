@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Literal, cast
 
 from chaosagent_agent_configurations import (
+    AGENT_CONFIGURATION_V0_SCHEMA_VERSION,
     AgentConfigurationValidationError,
     loads_agent_configuration,
 )
@@ -213,20 +214,26 @@ class ControlPlaneService:
     def create_agent_configuration(
         self, request: AgentConfigurationCreateRequest
     ) -> AgentConfigurationResponse:
+        valid = True
         try:
             configuration = loads_agent_configuration(
                 json.dumps(request.agent_configuration, separators=(",", ":"))
             )
-            with Session(self.engine) as session, session.begin():
-                record = PersistenceRepository(session).insert_agent_configuration(
-                    configuration, created_by=request.created_by
-                )
-        except AgentConfigurationValidationError as error:
+        except AgentConfigurationValidationError:
+            valid = False
+        if not valid:
+            # Raised outside the except block: no __cause__/__context__ can carry the
+            # value-bearing validation detail (F02).
             raise ControlPlaneError(
                 422,
                 "invalid_agent_configuration",
                 "The Agent Configuration document is invalid.",
-            ) from error
+            )
+        try:
+            with Session(self.engine) as session, session.begin():
+                record = PersistenceRepository(session).insert_agent_configuration(
+                    configuration, created_by=request.created_by
+                )
         except RevisionConflictError as error:
             raise conflict(
                 "agent_configuration_revision_conflict",
@@ -288,6 +295,8 @@ class ControlPlaneService:
                         and existing.agent_configuration == expected_agent
                         and existing.created_by == request.created_by
                     ):
+                        # Idempotent replay is held to the same version contract (F04).
+                        _require_v0_agent_configuration(repository, existing.agent_configuration)
                         return _run(existing)
                     raise conflict("run_conflict", "The Run identity is already bound differently.")
                 scenario = repository.get_scenario_revision(
@@ -306,6 +315,7 @@ class ControlPlaneService:
                         "agent_configuration_reference_mismatch",
                         "The frozen Agent Configuration reference does not resolve.",
                     )
+                _require_v0_agent_configuration(repository, agent.reference)
                 record = repository.create_run(
                     request.run_id,
                     scenario_id=request.scenario.id,
@@ -441,6 +451,11 @@ class ControlPlaneService:
         try:
             with Session(self.engine) as session, session.begin():
                 repository = PersistenceRepository(session)
+                for run_id in run_ids:
+                    # Campaign plans may only freeze Agent Configuration v0 Runs (F04).
+                    run = repository.get_run(run_id)
+                    if run is not None:
+                        _require_v0_agent_configuration(repository, run.agent_configuration)
                 plan = authenticated_campaign_plan(
                     repository,
                     campaign_id=request.campaign_id,
@@ -702,20 +717,23 @@ class ControlPlaneService:
     def _matching_run_retry(self, request: RunCreateRequest) -> RunResponse | None:
         try:
             with Session(self.engine) as session:
-                existing = PersistenceRepository(session).get_run(request.run_id)
+                repository = PersistenceRepository(session)
+                existing = repository.get_run(request.run_id)
+                if existing is None:
+                    return None
+                expected_scenario = RevisionReference(**request.scenario.model_dump())
+                expected_agent = RevisionReference(**request.agent_configuration.model_dump())
+                if (
+                    existing.scenario == expected_scenario
+                    and existing.agent_configuration == expected_agent
+                    and existing.created_by == request.created_by
+                ):
+                    # Concurrent idempotent replay: same version contract (F04).
+                    _require_v0_agent_configuration(repository, existing.agent_configuration)
+                    return _run(existing)
+                return None
         except (PersistenceIntegrityError, SQLAlchemyError) as error:
             raise internal_error() from error
-        if existing is None:
-            return None
-        expected_scenario = RevisionReference(**request.scenario.model_dump())
-        expected_agent = RevisionReference(**request.agent_configuration.model_dump())
-        if (
-            existing.scenario == expected_scenario
-            and existing.agent_configuration == expected_agent
-            and existing.created_by == request.created_by
-        ):
-            return _run(existing)
-        return None
 
     def _truths_for_campaign(self, campaign_id: str) -> tuple[GroundTruth, ...]:
         try:
@@ -787,6 +805,27 @@ class ControlPlaneService:
     def _identity(prefix: str, *parts: object) -> str:
         material = "\x00".join(str(item) for item in parts).encode()
         return f"{prefix}-{hashlib.sha256(material).hexdigest()[:32]}"
+
+
+def _require_v0_agent_configuration(
+    repository: PersistenceRepository, reference: RevisionReference
+) -> None:
+    """Control plane v1 creates and binds only Agent Configuration v0 Runs (B4/F04).
+
+    Retrieval (GET /agent-configs) is version-transparent and read-only; this gate covers
+    every Run binding path, including idempotent replays.
+    """
+    record = repository.get_agent_configuration_reference(reference.id, reference.revision)
+    if (
+        record is not None
+        and record.configuration is not None
+        and record.configuration.schema_version != AGENT_CONFIGURATION_V0_SCHEMA_VERSION
+    ):
+        raise ControlPlaneError(
+            422,
+            "unsupported_agent_configuration_version",
+            "This control plane accepts only Agent Configuration v0 Runs.",
+        )
 
 
 def map_unhandled_error(error: Exception) -> ControlPlaneError:

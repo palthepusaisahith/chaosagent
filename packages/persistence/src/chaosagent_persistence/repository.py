@@ -17,7 +17,7 @@ import rfc8785
 from chaosagent_agent_configurations import (
     AgentConfiguration,
     AgentConfigurationValidationError,
-    loads_agent_configuration,
+    loads_versioned_agent_configuration,
 )
 from chaosagent_evidence import (
     EvidenceValidationError,
@@ -3405,7 +3405,9 @@ class PersistenceRepository:
         configuration = None
         if model.canonical_document is not None:
             try:
-                configuration = loads_agent_configuration(_json_text(model.canonical_document))
+                configuration = loads_versioned_agent_configuration(
+                    _json_text(model.canonical_document)
+                )
             except AgentConfigurationValidationError as error:
                 raise PersistenceIntegrityError(
                     "stored Agent Configuration document is invalid"

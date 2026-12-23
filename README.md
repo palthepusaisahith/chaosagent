@@ -140,7 +140,7 @@ daemon. General Runs created through `POST /api/v1/runs` remain queued until a
 separate worker claims them; the control plane never executes work inside the
 HTTP request.
 
-With PostgreSQL migrated through `0010` and the control plane running on
+With PostgreSQL migrated through `0011` and the control plane running on
 `127.0.0.1:8000`, start it with:
 
 ```shell
