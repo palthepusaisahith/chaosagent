@@ -7,7 +7,10 @@ import os
 from collections.abc import Mapping
 from typing import Protocol, cast
 
-from chaosagent_agent_configurations import AgentConfiguration
+from chaosagent_agent_configurations import (
+    AGENT_CONFIGURATION_V0_SCHEMA_VERSION,
+    AgentConfiguration,
+)
 from chaosagent_agent_runtime import (
     AgentContext,
     AgentOutput,
@@ -60,6 +63,10 @@ _PROVIDER_SCHEMA_SUPPORTED_KEYWORDS = frozenset(
 )
 
 
+class OpenAIResponsesConfigurationError(ValueError):
+    """The configuration cannot drive this adapter (raised before any client construction)."""
+
+
 class _Responses(Protocol):
     def create(self, **kwargs: object) -> object: ...
 
@@ -82,6 +89,9 @@ class OpenAIResponsesAdapter:
         api_key: str | None = None,
     ) -> None:
         document = configuration.to_dict()
+        if document.get("schema_version") != AGENT_CONFIGURATION_V0_SCHEMA_VERSION:
+            # F04: never construct the Responses v0 adapter from another configuration version.
+            raise OpenAIResponsesConfigurationError("adapter requires Agent Configuration v0")
         self._configuration = configuration
         self._document = document
         self._accounting = cast(dict[str, object], document["token_accounting"])

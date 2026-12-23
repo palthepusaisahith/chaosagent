@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://schemas.chaosagent.dev/agent-configuration/v1/schema.json",
+  "title": "ChaosAgent Agent Configuration v1 (provider-neutral)",
+  "description": "Immutable provider-neutral hosted-agent configuration. Endpoints are referenced by an operator-side endpoint profile ID; documents never contain URLs, credentials or credential names.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "agent_configuration_id",
+    "revision",
+    "provider",
+    "adapter",
+    "endpoint_profile_id",
+    "model",
+    "compatibility_profile",
+    "token_accounting",
+    "usage_requirement",
+    "timeout_ms",
+    "max_output_tokens",
+    "temperature",
+    "seed",
+    "parallel_tool_calls",
+    "tool_schema_strict",
+    "max_retries"
+  ],
+  "properties": {
+    "schema_version": { "const": "chaosagent.agent-configuration/v1" },
+    "agent_configuration_id": { "$ref": "#/$defs/componentName" },
+    "revision": { "$ref": "#/$defs/revision" },
+    "provider": {
+      "$ref": "#/$defs/componentName",
+      "maxLength": 64
+    },
+    "adapter": {
+      "type": "object",
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "enum": ["openai-chat-completions"] },
+        "version": { "const": "v0" }
+      },
+      "additionalProperties": false
+    },
+    "endpoint_profile_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9-]*/v[0-9]+$"
+    },
+    "model": { "$ref": "#/$defs/model" },
+    "compatibility_profile": {
+      "enum": [
+        "chat-completions-tools-non-reasoning/v0",
+        "chat-completions-tools-reasoning-discarded/v0"
+      ]
+    },
+    "token_accounting": {
+      "oneOf": [
+        { "$ref": "#/$defs/zeroRateAccounting" },
+        { "$ref": "#/$defs/perTokenAccounting" }
+      ]
+    },
+    "usage_requirement": { "enum": ["required", "optional"] },
+    "timeout_ms": { "type": "integer", "minimum": 1, "maximum": 600000 },
+    "max_output_tokens": { "type": "integer", "minimum": 1, "maximum": 100000 },
+    "temperature": { "type": ["number", "null"], "minimum": 0, "maximum": 2 },
+    "seed": {
+      "type": ["integer", "null"],
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "parallel_tool_calls": { "type": "boolean" },
+    "tool_schema_strict": { "type": "boolean" },
+    "max_retries": { "const": 0 }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "componentName": {
+      "description": "Runtime component-name contract: the configuration ID becomes the runtime adapter_id and the provider becomes evidence model.provider (both validated with this pattern).",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+    },
+    "revision": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[A-Za-z0-9]+([._-][A-Za-z0-9]+)*$"
+    },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]*$"
+    },
+    "zeroRateAccounting": {
+      "type": "object",
+      "description": "Experiment accounting only, never provider billing: every response is accounted at zero cost.",
+      "required": [
+        "schema_version",
+        "schedule_id",
+        "revision",
+        "model",
+        "pricing",
+        "unit"
+      ],
+      "properties": {
+        "schema_version": { "const": "chaosagent.token-accounting/v1" },
+        "schedule_id": { "$ref": "#/$defs/id" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "model": { "$ref": "#/$defs/model" },
+        "pricing": { "const": "zero_rate" },
+        "unit": { "const": "microusd" }
+      },
+      "additionalProperties": false
+    },
+    "perTokenAccounting": {
+      "type": "object",
+      "description": "Experiment accounting only, never provider billing: frozen per-token rates, ceiling-rounded per response.",
+      "required": [
+        "schema_version",
+        "schedule_id",
+        "revision",
+        "model",
+        "pricing",
+        "unit",
+        "tokens_per_rate_unit",
+        "rounding",
+        "input_rate_microusd",
+        "cached_input_rate_microusd",
+        "output_rate_microusd"
+      ],
+      "properties": {
+        "schema_version": { "const": "chaosagent.token-accounting/v1" },
+        "schedule_id": { "$ref": "#/$defs/id" },
+        "revision": { "$ref": "#/$defs/revision" },
+        "model": { "$ref": "#/$defs/model" },
+        "pricing": { "const": "per_token" },
+        "unit": { "const": "microusd" },
+        "tokens_per_rate_unit": { "const": 1000000 },
+        "rounding": { "const": "ceiling_per_response" },
+        "input_rate_microusd": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "cached_input_rate_microusd": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        },
+        "output_rate_microusd": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000000000
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
