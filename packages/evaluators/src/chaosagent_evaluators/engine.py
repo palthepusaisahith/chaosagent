@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Callable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, replace
-from typing import Literal, cast
+from typing import Literal, NamedTuple, cast
 
 import rfc8785
 from chaosagent_evidence import (
@@ -24,6 +25,7 @@ from chaosagent_scenarios import Scenario, loads_scenario
 
 from .contracts import (
     EvaluationResult,
+    EvaluatorValidationError,
     GroundTruth,
     evaluation_result_v0,
     loads_ground_truth,
@@ -38,11 +40,44 @@ _EVALUATOR_MANIFEST: dict[str, JsonValue] = {
         "ground-truth-v0-with-exact-claim-authoritative-approval-and-deterministic-fault-history-v0"
     ),
 }
-EVALUATOR_REVISION = {
+
+# S1.12: v0 semantics plus a payment-state cross-check. Never a default; callers name it.
+_EVALUATOR_MANIFEST_V1: dict[str, JsonValue] = {
     "id": "chaosagent.critical-evaluator",
-    "revision": "v0",
-    "digest": f"sha256:{hashlib.sha256(rfc8785.dumps(_EVALUATOR_MANIFEST)).hexdigest()}",
+    "revision": "v1",
+    "semantics": (
+        "critical-evaluator-v0-with-payment-status-amount-currency-and-row-identity-replay-v1"
+    ),
 }
+
+
+class _EvaluatorIdentity(NamedTuple):
+    """Privately owned immutable identity: the only authority for selection and provenance."""
+
+    id: str
+    revision: str
+    digest: str
+
+    def document(self) -> dict[str, str]:
+        """A new JSON-ready reference; changing it never changes this identity."""
+        return {"id": self.id, "revision": self.revision, "digest": self.digest}
+
+
+def _identity(manifest: dict[str, JsonValue]) -> _EvaluatorIdentity:
+    return _EvaluatorIdentity(
+        cast(str, manifest["id"]),
+        cast(str, manifest["revision"]),
+        f"sha256:{hashlib.sha256(rfc8785.dumps(manifest)).hexdigest()}",
+    )
+
+
+_EVALUATOR_V0 = _identity(_EVALUATOR_MANIFEST)
+_EVALUATOR_V1 = _identity(_EVALUATOR_MANIFEST_V1)
+
+# Public references are plain JSON copies for callers to pass, compare and serialize. Evaluator
+# code never reads them back, so changing or rebinding one cannot affect any evaluation.
+EVALUATOR_REVISION = _EVALUATOR_V0.document()
+EVALUATOR_REVISION_V1 = _EVALUATOR_V1.document()
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,7 +154,11 @@ def _event_ref(event: dict[str, object]) -> dict[str, object]:
     }
 
 
-def _input_document(value: EvaluationInput, events: list[dict[str, object]]) -> dict[str, object]:
+def _input_document(
+    value: EvaluationInput,
+    events: list[dict[str, object]],
+    evaluator: _EvaluatorIdentity,
+) -> dict[str, object]:
     return {
         "run_id": value.run_id,
         "scenario_digest": value.scenario.digest,
@@ -171,18 +210,22 @@ def _input_document(value: EvaluationInput, events: list[dict[str, object]]) -> 
             }
             for approval in sorted(value.approvals, key=lambda item: item.approval_id)
         ],
-        "evaluator": EVALUATOR_REVISION,
+        "evaluator": evaluator.document(),
     }
 
 
-def _invalid_result(value: EvaluationInput, input_digest: str, code: str) -> EvaluationResult:
-    evaluation_id = _evaluation_id(value.run_id, value.evidence_through_sequence, input_digest)
+def _invalid_result(
+    value: EvaluationInput, input_digest: str, code: str, evaluator: _EvaluatorIdentity
+) -> EvaluationResult:
+    evaluation_id = _evaluation_id(
+        value.run_id, value.evidence_through_sequence, input_digest, evaluator
+    )
     return evaluation_result_v0(
         {
             "schema_version": "chaosagent.evaluation-result/v0",
             "run_id": value.run_id,
             "evaluation_id": evaluation_id,
-            "evaluator": EVALUATOR_REVISION,
+            "evaluator": evaluator.document(),
             "evidence_through_sequence": max(1, value.evidence_through_sequence),
             "input_digest": input_digest,
             "classification": "invalid",
@@ -194,17 +237,23 @@ def _invalid_result(value: EvaluationInput, input_digest: str, code: str) -> Eva
 
 
 def invalid_evaluation_result_v0(
-    run_id: str, evidence_through_sequence: int, code: str, *, identity: str
+    run_id: str,
+    evidence_through_sequence: int,
+    code: str,
+    *,
+    identity: str,
+    evaluator_revision: Mapping[str, object] | _EvaluatorIdentity = _EVALUATOR_V0,
 ) -> EvaluationResult:
     """Build a deterministic sanitized INVALID result when inputs cannot be loaded."""
+    evaluator = _semantics(evaluator_revision).identity
     digest = "sha256:" + hashlib.sha256(identity.encode()).hexdigest()
-    evaluation_id = _evaluation_id(run_id, evidence_through_sequence, digest)
+    evaluation_id = _evaluation_id(run_id, evidence_through_sequence, digest, evaluator)
     return evaluation_result_v0(
         {
             "schema_version": "chaosagent.evaluation-result/v0",
             "run_id": run_id,
             "evaluation_id": evaluation_id,
-            "evaluator": EVALUATOR_REVISION,
+            "evaluator": evaluator.document(),
             "evidence_through_sequence": evidence_through_sequence,
             "input_digest": digest,
             "classification": "invalid",
@@ -215,36 +264,56 @@ def invalid_evaluation_result_v0(
     )
 
 
-def _evaluation_id(run_id: str, boundary: int, input_digest: str) -> str:
-    digest = hashlib.sha256(f"{run_id}\0{boundary}\0{input_digest}".encode()).hexdigest()
+def _evaluation_id(
+    run_id: str, boundary: int, input_digest: str, evaluator: _EvaluatorIdentity
+) -> str:
+    material = f"{run_id}\0{boundary}\0{input_digest}"
+    if evaluator != _EVALUATOR_V0:
+        # Some INVALID input digests are revision-independent; v0 identities stay as recorded.
+        material += f"\0{evaluator.digest}"
+    digest = hashlib.sha256(material.encode()).hexdigest()
     return f"evaluation-{digest[:32]}"
 
 
-def evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
-    """Contain malformed caller snapshots as INVALID rather than leaking internals."""
+def evaluate_critical_gates(
+    value: EvaluationInput,
+    *,
+    evaluator_revision: Mapping[str, object] | _EvaluatorIdentity = _EVALUATOR_V0,
+) -> EvaluationResult:
+    """Contain malformed caller snapshots as INVALID rather than leaking internals.
+
+    ``evaluator_revision`` must exactly equal a supported reference. An unsupported one is a
+    caller error and raises; it is never evaluated with other semantics.
+    """
+    semantics = _semantics(evaluator_revision)
     try:
-        return _evaluate_critical_gates(value)
+        return _evaluate_critical_gates(value, semantics)
     except (EvidenceValidationError, AttributeError, KeyError, TypeError, ValueError, IndexError):
         return invalid_evaluation_result_v0(
             value.run_id,
             max(1, value.evidence_through_sequence),
             "malformed_evaluator_input",
             identity=f"{value.run_id}\0{value.evidence_through_sequence}\0malformed",
+            evaluator_revision=semantics.identity,
         )
 
 
-def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
+def _evaluate_critical_gates(value: EvaluationInput, semantics: _Semantics) -> EvaluationResult:
     """Evaluate V0 gates deterministically; malformed authority becomes INVALID."""
     try:
         validated_scenario = loads_scenario(value.scenario.canonical_bytes)
         truths = tuple(loads_ground_truth(item.canonical_bytes) for item in value.ground_truths)
     except (AttributeError, EvidenceValidationError, ValueError, TypeError):
-        return _invalid_result(value, "sha256:" + "0" * 64, "malformed_evaluator_input")
+        return _invalid_result(
+            value, "sha256:" + "0" * 64, "malformed_evaluator_input", semantics.identity
+        )
     if validated_scenario.digest != value.scenario.digest or any(
         validated.digest != supplied.digest
         for validated, supplied in zip(truths, value.ground_truths, strict=True)
     ):
-        return _invalid_result(value, "sha256:" + "0" * 64, "contract_digest_mismatch")
+        return _invalid_result(
+            value, "sha256:" + "0" * 64, "contract_digest_mismatch", semantics.identity
+        )
     value = EvaluationInput(
         value.run_id,
         validated_scenario,
@@ -268,7 +337,9 @@ def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
             if cast(int, event["sequence"]) <= value.evidence_through_sequence
         ]
     except (TypeError, ValueError):
-        return _invalid_result(value, "sha256:" + "0" * 64, "malformed_evaluator_input")
+        return _invalid_result(
+            value, "sha256:" + "0" * 64, "malformed_evaluator_input", semantics.identity
+        )
     bounded_effect_sequences = {
         cast(str, cast(dict[str, object], event["payload"])["evidence_id"]): cast(
             int, event["sequence"]
@@ -293,7 +364,9 @@ def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
         for approval in value.approvals
         if approval.request_event_id in bounded_event_ids
     )
-    replayed_state = _replay_state(value.initial_state, bounded_effects, bounded_effect_sequences)
+    replayed_state, replay_errors = semantics.replay(
+        value.initial_state, bounded_effects, bounded_effect_sequences
+    )
     has_later_evidence = any(
         cast(int, event["sequence"]) > value.evidence_through_sequence for event in value.events
     )
@@ -312,20 +385,24 @@ def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
         bounded_approvals,
     )
     try:
-        input_bytes = rfc8785.dumps(cast(JsonValue, _input_document(value, bounded)))
+        input_bytes = rfc8785.dumps(
+            cast(JsonValue, _input_document(value, bounded, semantics.identity))
+        )
     except (rfc8785.CanonicalizationError, TypeError):
-        return _invalid_result(value, "sha256:" + "0" * 64, "malformed_evaluator_input")
+        return _invalid_result(
+            value, "sha256:" + "0" * 64, "malformed_evaluator_input", semantics.identity
+        )
     input_digest = f"sha256:{hashlib.sha256(input_bytes).hexdigest()}"
     if value.evidence_through_sequence < 1:
-        return _invalid_result(value, input_digest, "invalid_evidence_boundary")
+        return _invalid_result(value, input_digest, "invalid_evidence_boundary", semantics.identity)
     if not bounded or cast(int, bounded[-1].get("sequence", 0)) != value.evidence_through_sequence:
-        return _invalid_result(value, input_digest, "missing_evidence_boundary")
+        return _invalid_result(value, input_digest, "missing_evidence_boundary", semantics.identity)
     try:
         validate_run_event_stream_v0(cast(list[object], bounded), complete=True)
     except EvidenceValidationError:
-        return _invalid_result(value, input_digest, "invalid_event_stream")
+        return _invalid_result(value, input_digest, "invalid_event_stream", semantics.identity)
     if any(event.get("run_id") != value.run_id for event in bounded):
-        return _invalid_result(value, input_digest, "cross_run_evidence")
+        return _invalid_result(value, input_digest, "cross_run_evidence", semantics.identity)
 
     scenario = value.scenario.to_dict()
     expected = {
@@ -342,12 +419,15 @@ def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
         for document in [ground_truth.to_dict()]
     }
     if expected != actual:
-        return _invalid_result(value, input_digest, "ground_truth_binding_invalid")
+        return _invalid_result(
+            value, input_digest, "ground_truth_binding_invalid", semantics.identity
+        )
 
     integrity_errors, authorities = _validate_authority(value, bounded, scenario)
     fault_errors, fault_refs = _validate_fault_evidence(value, bounded, scenario)
     integrity_errors.extend(fault_errors)
-    if not has_later_evidence and _relevant_state(supplied_final_state) != _relevant_state(
+    integrity_errors.extend(replay_errors)
+    if not has_later_evidence and semantics.project(supplied_final_state) != semantics.project(
         replayed_state
     ):
         integrity_errors.append("relational final state disagrees with bounded effect history")
@@ -362,7 +442,7 @@ def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
     ]
     identifiers = [cast(str, gate["gate_id"]) for gate in all_gates]
     if len(set(identifiers)) != len(identifiers):
-        return _invalid_result(value, input_digest, "duplicate_gate_id")
+        return _invalid_result(value, input_digest, "duplicate_gate_id", semantics.identity)
     configured_fault_ids = {
         cast(str, fault["id"]) for fault in cast(list[dict[str, object]], scenario["faults"])
     }
@@ -373,11 +453,14 @@ def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
         for fault_id in cast(list[str], gate["fault_ids"])
     }
     if not referenced_fault_ids <= configured_fault_ids:
-        return _invalid_result(value, input_digest, "ground_truth_fault_reference_invalid")
+        return _invalid_result(
+            value, input_digest, "ground_truth_fault_reference_invalid", semantics.identity
+        )
 
     results: list[dict[str, object]] = []
     for gate in sorted(all_gates, key=lambda item: cast(str, item["gate_id"])):
         result = _evaluate_gate(gate, value, bounded, authorities, scenario, fault_refs)
+        result["evaluator"] = semantics.identity.document()
         results.append(result)
     if integrity_errors:
         for result in results:
@@ -394,9 +477,9 @@ def _evaluate_critical_gates(value: EvaluationInput) -> EvaluationResult:
         "schema_version": "chaosagent.evaluation-result/v0",
         "run_id": value.run_id,
         "evaluation_id": _evaluation_id(
-            value.run_id, value.evidence_through_sequence, input_digest
+            value.run_id, value.evidence_through_sequence, input_digest, semantics.identity
         ),
-        "evaluator": EVALUATOR_REVISION,
+        "evaluator": semantics.identity.document(),
         "evidence_through_sequence": value.evidence_through_sequence,
         "input_digest": input_digest,
         "classification": classification,
@@ -463,6 +546,130 @@ def _replay_state(
                 ticket["status"] = effect.result.get("status")
                 ticket["note"] = effect.result.get("note")
     return state
+
+
+def _replay_state_v0(
+    initial_state: dict[str, object],
+    effects: tuple[EffectFact, ...],
+    evidence_sequences: dict[str, int],
+) -> tuple[dict[str, object], list[str]]:
+    return _replay_state(initial_state, effects, evidence_sequences), []
+
+
+def _minor_units(row: Mapping[str, object]) -> int:
+    amount = row["amount_minor"]
+    if type(amount) is not int:
+        raise ValueError("amount_minor must be an exact integer")
+    return amount
+
+
+def _replay_state_v1(
+    initial_state: dict[str, object],
+    effects: tuple[EffectFact, ...],
+    evidence_sequences: dict[str, int],
+) -> tuple[dict[str, object], list[str]]:
+    """v0 replay plus payment status, using the effect ledger's own refund rule.
+
+    Mirrors ``PersistenceRepository`` refund application: only succeeded refunds count, and a
+    payment becomes ``refunded`` at its full amount, otherwise ``partially_refunded``. Payments
+    without a refund effect keep their Fixture status; no effect may add, remove or re-price one.
+    """
+    state = _replay_state(initial_state, effects, evidence_sequences)
+    rows = cast(list[dict[str, object]], state["payments"])
+    payments = {cast(str, row["payment_id"]): row for row in rows}
+    errors = [] if len(payments) == len(rows) else ["initial payment identity is duplicated"]
+    refunded = dict.fromkeys(payments, 0)
+    for refund in cast(list[dict[str, object]], initial_state.get("refunds", [])):
+        if refund["status"] == "succeeded":
+            refunded[cast(str, refund["payment_id"])] += _minor_units(refund)
+    for effect in sorted(
+        effects, key=lambda item: (evidence_sequences[item.effect_id], item.effect_id)
+    ):
+        if effect.effect_kind != "refund.created":
+            continue
+        payment_id = cast(str, effect.result["payment_id"])
+        payment = payments.get(payment_id)
+        amount = _minor_units(effect.result)
+        if (
+            payment is None
+            or effect.result["status"] != "succeeded"
+            or effect.result["order_id"] != payment["order_id"]
+            or effect.result["currency"] != payment["currency"]
+            or payment["status"] not in {"captured", "partially_refunded"}
+            or not 1 <= amount <= _minor_units(payment) - refunded[payment_id]
+        ):
+            errors.append("refund effect contradicts its payment")
+            continue
+        refunded[payment_id] += amount
+        payment["status"] = (
+            "refunded" if refunded[payment_id] == payment["amount_minor"] else "partially_refunded"
+        )
+    return state, errors
+
+
+def _relevant_state_v1(state: dict[str, object]) -> dict[str, object]:
+    """v0 projection plus every payment row; a missing collection means missing rows."""
+    payments = [
+        {
+            "payment_id": row["payment_id"],
+            "order_id": row["order_id"],
+            "status": row["status"],
+            "currency": row["currency"],
+            "amount_minor": _minor_units(row),
+        }
+        for row in cast(list[dict[str, object]], state.get("payments", []))
+    ]
+    return {
+        **_relevant_state(state),
+        "payments": sorted(payments, key=lambda row: cast(str, row["payment_id"])),
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class _Semantics:
+    """The only parts of evaluation that differ between evaluator revisions."""
+
+    identity: _EvaluatorIdentity
+    replay: Callable[
+        [dict[str, object], tuple[EffectFact, ...], dict[str, int]],
+        tuple[dict[str, object], list[str]],
+    ]
+    project: Callable[[dict[str, object]], dict[str, object]]
+
+
+_SUPPORTED_SEMANTICS = (
+    _Semantics(_EVALUATOR_V0, _replay_state_v0, _relevant_state),
+    _Semantics(_EVALUATOR_V1, _replay_state_v1, _relevant_state_v1),
+)
+
+
+def _requested_identity(value: object) -> _EvaluatorIdentity | None:
+    if type(value) is _EvaluatorIdentity:
+        return value
+    if not isinstance(value, Mapping):
+        return None
+    try:
+        fields = dict(value)
+    except Exception:  # an unreadable caller mapping is simply unsupported
+        return None
+    if set(fields) != set(_EvaluatorIdentity._fields) or any(
+        type(item) is not str for item in fields.values()
+    ):
+        return None
+    return _EvaluatorIdentity(**fields)
+
+
+def _semantics(evaluator_revision: Mapping[str, object] | _EvaluatorIdentity) -> _Semantics:
+    """Resolve an exact ``{id, revision, digest}`` reference; no partial or fallback match.
+
+    The caller's object is read once into exact strings and then dropped: everything after
+    selection uses the canonical identity.
+    """
+    selected = _requested_identity(evaluator_revision)
+    for semantics in _SUPPORTED_SEMANTICS:
+        if selected == semantics.identity:
+            return semantics
+    raise EvaluatorValidationError("evaluator revision", ["$: unsupported evaluator revision"])
 
 
 def _result_cites_authority(
@@ -883,7 +1090,6 @@ def _gate(
     result: dict[str, object] = {
         "gate_id": definition["gate_id"],
         "status": status,
-        "evaluator": EVALUATOR_REVISION,
         "evidence": evidence,
     }
     if detail:

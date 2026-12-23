@@ -1,7 +1,9 @@
 # S1.12 — Versioned evaluator correction: payment-state cross-check
 
-Status: **prepared, not implemented** (Stage 1 stops at S1.6). The defect is
-tracked as an explicit unresolved regression:
+Status: **implemented as an explicitly selected revision, pending independent
+acceptance** (see `S1_12_IMPLEMENTATION_REPORT.md`). Evaluator v0, and
+everything that uses it, still has the defect, which stays tracked as an
+explicit regression:
 `tests/python/test_benchmark_runner.py::test_reconstructable_invalid_is_preserved_and_excluded_from_rates`
 is kept verbatim with `xfail(strict=True, raises=AssertionError)`.
 
@@ -20,6 +22,14 @@ Consequence: any post-completion drift of payment status or amount evaluates
 **PASS** (reproduced on all four benchmark cells for `refunded`→ and `captured`→
 tampering), whereas tampering with `company_refunds` correctly yields INVALID
 (`authoritative_input_inconsistent`).
+
+**Currency qualification.** v0 never projects payment rows, so it cannot see
+currency drift directly. It can see it indirectly: `_state_document` in
+`service.py` derives each refund's currency from its payment row, so changing
+the currency of a payment that has a refund makes the reconstructed refund
+disagree with its effect, and v0 reports INVALID. Currency drift on a payment
+without refunds, or supplied directly to the engine with an unchanged refund
+row, still evaluates PASS under v0.
 
 ## Why it is a new evaluator revision, not a v0 fix
 
@@ -62,7 +72,8 @@ explicitly.
   amount drift, currency drift, an extra payment row and a missing payment row;
   and PASS for consistent state.
 - **The same inputs under explicitly selected v0 still evaluate as today**
-  (payment drift → PASS). v0 semantics are not altered.
+  (payment drift → PASS, except the indirectly detected currency drift described
+  above, which stays INVALID). v0 semantics are not altered.
 - **The original strict expected-failure regression stays unchanged.**
   `test_reconstructable_invalid_is_preserved_and_excluded_from_rates` runs
   through benchmark manifest v0, which uses evaluator v0, so it remains

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from typing import Literal, cast
@@ -40,10 +41,12 @@ from sqlalchemy.orm import Session
 
 from .contracts import EvaluationResult, EvaluatorValidationError, GroundTruth
 from .engine import (
-    EVALUATOR_REVISION,
+    _EVALUATOR_V0,
     ApprovalFact,
     EffectFact,
     EvaluationInput,
+    _EvaluatorIdentity,
+    _semantics,
     evaluate_critical_gates,
     invalid_evaluation_result_v0,
 )
@@ -290,8 +293,14 @@ def load_authoritative_evaluation_snapshot(
     repository: PersistenceRepository,
     run_id: str,
     ground_truths: tuple[GroundTruth, ...],
+    *,
+    evaluator_revision: Mapping[str, object] | _EvaluatorIdentity = _EVALUATOR_V0,
 ) -> AuthoritativeEvaluationSnapshot:
-    """Reconstruct and authenticate a terminal Issue #16 result from PostgreSQL."""
+    """Reconstruct and authenticate a terminal Issue #16 result from PostgreSQL.
+
+    A Run recorded with any revision other than ``evaluator_revision`` is rejected.
+    """
+    evaluator = _semantics(evaluator_revision).identity
     run = repository.get_run(run_id)
     if run is None:
         raise PersistenceIntegrityError("Campaign Run does not exist")
@@ -320,7 +329,7 @@ def load_authoritative_evaluation_snapshot(
         started_payload.get("evaluation_id") != recorded_payload.get("evaluation_id")
         or started_payload.get("evaluator") != recorded_payload.get("evaluator")
         or started_payload.get("evidence_through_sequence") != boundary
-        or recorded_payload.get("evaluator") != EVALUATOR_REVISION
+        or recorded_payload.get("evaluator") != evaluator.document()
         or cast(int, started["sequence"]) != boundary + 1
         or completed_payload.get("state") != "completed"
         or completed_payload.get("previous_state") != "evaluating"
@@ -328,7 +337,7 @@ def load_authoritative_evaluation_snapshot(
     ):
         raise PersistenceIntegrityError("Campaign Run evaluator identity is inconsistent")
     evaluation_input = _build_evaluation_input(repository, run, ground_truths, boundary)
-    result = evaluate_critical_gates(evaluation_input)
+    result = evaluate_critical_gates(evaluation_input, evaluator_revision=evaluator)
     document = result.to_dict()
     classification = cast(str, document["classification"])
     if (
@@ -383,8 +392,12 @@ def evaluate_leased_run(
     repository: PersistenceRepository,
     lease: LeaseIdentity,
     ground_truths: tuple[GroundTruth, ...],
+    *,
+    evaluator_revision: Mapping[str, object] | _EvaluatorIdentity = _EVALUATOR_V0,
 ) -> EvaluationExecutionResult:
     """Evaluate and terminalize atomically inside the caller-owned transaction."""
+    # Resolved before the containment below, so a caller error is never recorded as INVALID.
+    selected = _semantics(evaluator_revision).identity
     run = repository.lock_current_lease(lease)
     if run.status != "evaluating":
         return EvaluationExecutionResult(
@@ -396,7 +409,7 @@ def evaluate_leased_run(
     prior_event_id, boundary = latest
     try:
         evaluation_input = _build_evaluation_input(repository, run, ground_truths, boundary)
-        result = evaluate_critical_gates(evaluation_input)
+        result = evaluate_critical_gates(evaluation_input, evaluator_revision=selected)
     except (
         AgentOutputValidationError,
         EvidenceValidationError,
@@ -412,9 +425,8 @@ def evaluate_leased_run(
             run.run_id,
             boundary,
             "authoritative_input_inconsistent",
-            identity=(
-                f"{run.run_id}\0{run.scenario.digest}\0{boundary}\0{EVALUATOR_REVISION['digest']}"
-            ),
+            identity=f"{run.run_id}\0{run.scenario.digest}\0{boundary}\0{selected.digest}",
+            evaluator_revision=selected,
         )
     result_document = result.to_dict()
     evaluation_id = cast(str, result_document["evaluation_id"])
@@ -476,8 +488,15 @@ def execute_evaluation(
     engine: Engine,
     lease: LeaseIdentity,
     ground_truths: tuple[GroundTruth, ...],
+    *,
+    evaluator_revision: Mapping[str, object] | _EvaluatorIdentity = _EVALUATOR_V0,
 ) -> EvaluationExecutionResult:
-    """Execute one leased evaluation with failure-isolated operational telemetry."""
+    """Execute one leased evaluation with failure-isolated operational telemetry.
+
+    v0 remains the default. Any other revision must be named by its exact reference; an
+    unsupported one raises before the Run is touched.
+    """
+    selected = _semantics(evaluator_revision).identity
     with (
         timed() as duration,
         span(
@@ -490,12 +509,12 @@ def execute_evaluation(
                     if isinstance(lease.attempt, int) and not isinstance(lease.attempt, bool)
                     else 0
                 ),
-                "chaosagent.evaluator.id": EVALUATOR_REVISION["id"],
-                "chaosagent.evaluator.revision": EVALUATOR_REVISION["revision"],
+                "chaosagent.evaluator.id": selected.id,
+                "chaosagent.evaluator.revision": selected.revision,
             },
         ) as evaluator_span,
     ):
-        execution = _execute_evaluation(engine, lease, ground_truths)
+        execution = _execute_evaluation(engine, lease, ground_truths, selected)
         evaluator_span.set_outcome(execution.status)
         if execution.result is not None:
             document = execution.result.to_dict()
@@ -520,11 +539,17 @@ def _execute_evaluation(
     engine: Engine,
     lease: LeaseIdentity,
     ground_truths: tuple[GroundTruth, ...],
+    evaluator_revision: _EvaluatorIdentity,
 ) -> EvaluationExecutionResult:
     """Own a short transaction and contain persistence details at the worker boundary."""
     try:
         with Session(engine) as session, session.begin():
-            return evaluate_leased_run(PersistenceRepository(session), lease, ground_truths)
+            return evaluate_leased_run(
+                PersistenceRepository(session),
+                lease,
+                ground_truths,
+                evaluator_revision=evaluator_revision,
+            )
     except (StaleLeaseError, LeaseExpiredError):
         return EvaluationExecutionResult("stale_lease", lease.run_id, error_code="stale_lease")
     except LifecycleConflictError:
