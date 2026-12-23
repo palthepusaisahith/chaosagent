@@ -82,6 +82,17 @@ released.
 Credential values are read from the named environment variable at adapter
 construction and are never written to documents, evidence or exceptions.
 
+### Operator profile authorization (R2/R1-02)
+
+Selecting a profile in a document is not permission to use it. The adapter
+factory (`chaosagent_benchmark_runner.adapters.create_agent_adapter`) takes an
+operator-controlled `authorized_profiles` set that defaults to **empty
+(fail-closed)**: a v1 configuration is refused unless its `endpoint_profile_id`
+is explicitly authorized, before any adapter or client is constructed. This gate
+is independent of the adapter-kind allow-set; both must pass. v0 configurations
+have no endpoint profile and are unaffected; benchmark manifest v0 remains
+closed to v1.
+
 ## Request translation
 
 - `system` message: scenario instructions and remaining step/tool budgets. The

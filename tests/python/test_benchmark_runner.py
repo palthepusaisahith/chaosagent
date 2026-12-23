@@ -207,7 +207,9 @@ def test_offline_plan_never_constructs_client(
     def forbidden(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("offline planning must not construct a provider")
 
-    monkeypatch.setattr("chaosagent_benchmark_runner.runner.OpenAIResponsesAdapter", forbidden)
+    # S1.6: adapters are constructed only through the factory module; guard both kinds.
+    monkeypatch.setattr("chaosagent_benchmark_runner.adapters.OpenAIResponsesAdapter", forbidden)
+    monkeypatch.setattr("chaosagent_benchmark_runner.adapters.ChatCompletionsAdapter", forbidden)
     destination = tmp_path / "experiment.json"
     assert main(["plan", "--experiment-id", "offline-test", "--output", str(destination)]) == 0
     assert "No benchmark results" in capsys.readouterr().out

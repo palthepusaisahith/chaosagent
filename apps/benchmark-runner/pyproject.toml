@@ -14,6 +14,7 @@ dependencies = [
     "chaosagent-fixtures",
     "chaosagent-persistence",
     "chaosagent-policies",
+    "chaosagent-provider-chat-completions",
     "chaosagent-provider-openai",
     "chaosagent-scenarios",
     "jsonschema==4.26.0",
@@ -35,6 +36,7 @@ chaosagent-faults = { workspace = true }
 chaosagent-fixtures = { workspace = true }
 chaosagent-persistence = { workspace = true }
 chaosagent-policies = { workspace = true }
+chaosagent-provider-chat-completions = { workspace = true }
 chaosagent-provider-openai = { workspace = true }
 chaosagent-scenarios = { workspace = true }
 

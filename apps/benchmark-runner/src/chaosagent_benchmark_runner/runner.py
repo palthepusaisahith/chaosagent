@@ -22,11 +22,15 @@ from chaosagent_faults import FaultEngine, compile_fault_plan_v0
 from chaosagent_fixtures import loads_fixture
 from chaosagent_persistence import TERMINAL_STATUSES, LifecycleEvidence, PersistenceRepository
 from chaosagent_policies import loads_policy
-from chaosagent_provider_openai import OpenAIResponsesAdapter
 from chaosagent_scenarios import loads_scenario
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from .adapters import (
+    MANIFEST_V0_ADAPTER_KINDS,
+    create_agent_adapter,
+    require_supported_adapter,
+)
 from .manifest import (
     BenchmarkError,
     Experiment,
@@ -230,6 +234,10 @@ def execute_experiment(
     if _client_factory is None and not os.environ.get("OPENAI_API_KEY"):
         raise BenchmarkError("OpenAI credentials are required before claiming any Run")
     document = _validated(experiment, root)
+    # B4: every cell's adapter must be an explicitly permitted kind before any Run is claimed
+    # or any provider client is constructed.
+    for cell in document["cells"]:
+        require_supported_adapter(_cell_assets(document, cell)[2], MANIFEST_V0_ADAPTER_KINDS)
     preflight_database(engine, root)
     outcomes = []
     try:
@@ -266,7 +274,9 @@ def execute_experiment(
             cell = cells[run_id]
             scenario, truth, configuration = _cell_assets(document, cell)
             client = None if _client_factory is None else _client_factory(cell["model"])
-            adapter = OpenAIResponsesAdapter(configuration, client=client)
+            adapter = create_agent_adapter(
+                configuration, allowed=MANIFEST_V0_ADAPTER_KINDS, client=client
+            )
             fault_engine = FaultEngine(
                 compile_fault_plan_v0(scenario, selected_fault_ids=cell["selected_fault_ids"]),
                 run_seed=cell["fault_seed"],
