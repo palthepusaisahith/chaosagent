@@ -16,6 +16,7 @@ members = [
     "chaosagent-fixtures",
     "chaosagent-persistence",
     "chaosagent-policies",
+    "chaosagent-provider-chat-completions",
     "chaosagent-provider-common",
     "chaosagent-provider-openai",
     "chaosagent-scenarios",
@@ -381,6 +382,27 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "jsonschema", specifier = "==4.26.0" },
+    { name = "rfc8785", specifier = "==0.1.4" },
+]
+
+[[package]]
+name = "chaosagent-provider-chat-completions"
+version = "0.0.0"
+source = { editable = "packages/providers-chat-completions" }
+dependencies = [
+    { name = "chaosagent-agent-configurations" },
+    { name = "chaosagent-agent-runtime" },
+    { name = "chaosagent-provider-common" },
+    { name = "openai" },
+    { name = "rfc8785" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "chaosagent-agent-configurations", editable = "packages/agent-configurations" },
+    { name = "chaosagent-agent-runtime", editable = "packages/agent-runtime" },
+    { name = "chaosagent-provider-common", editable = "packages/provider-common" },
+    { name = "openai", specifier = "==3.0.0" },
     { name = "rfc8785", specifier = "==0.1.4" },
 ]
 
