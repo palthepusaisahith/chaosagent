@@ -36,7 +36,7 @@ from .contracts import (
     GroundTruth,
     loads_evaluation_result,
 )
-from .engine import EVALUATOR_REVISION, EvaluationInput, evaluate_critical_gates
+from .engine import _EVALUATOR_V0, EvaluationInput, evaluate_critical_gates
 from .service import load_authoritative_evaluation_snapshot
 
 type JsonValue = None | bool | int | float | str | list[JsonValue] | dict[str, JsonValue]
@@ -377,7 +377,7 @@ def _mint_campaign_trial(
     result_document = result.to_dict()
     if result_document["run_id"] != evaluation_input.run_id:
         raise CampaignValidationError(["evaluation result does not bind its Run"])
-    if result_document["evaluator"] != EVALUATOR_REVISION:
+    if result_document["evaluator"] != _EVALUATOR_V0.document():
         raise CampaignValidationError(["evaluation result uses an unsupported evaluator revision"])
     scenario_document = evaluation_input.scenario.to_dict()
     available_fault_ids = tuple(
@@ -934,7 +934,7 @@ def _validate_trial_fields(trial: CampaignTrial) -> None:
         or trial.arm not in {"baseline", "faulted"}
         or loaded.digest != trial.evaluation.digest
         or loaded.to_dict()["run_id"] != trial.run_id
-        or loaded.to_dict()["evaluator"] != EVALUATOR_REVISION
+        or loaded.to_dict()["evaluator"] != _EVALUATOR_V0.document()
         or loaded.to_dict()["evaluation_id"] != trial.evaluation_id
         or loaded.to_dict()["input_digest"] != trial.evaluation_input_digest
         or loaded.to_dict()["evidence_through_sequence"] != trial.evidence_through_sequence

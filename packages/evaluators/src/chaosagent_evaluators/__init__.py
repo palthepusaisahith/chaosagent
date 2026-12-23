@@ -44,6 +44,7 @@ from .contracts import (
 )
 from .engine import (
     EVALUATOR_REVISION,
+    EVALUATOR_REVISION_V1,
     ApprovalFact,
     EffectFact,
     EvaluationInput,
@@ -63,6 +64,7 @@ __all__ = [
     "CAMPAIGN_STATISTICS_V0_SCHEMA_VERSION",
     "EVALUATION_RESULT_V0_SCHEMA_VERSION",
     "EVALUATOR_REVISION",
+    "EVALUATOR_REVISION_V1",
     "GROUND_TRUTH_V0_SCHEMA_VERSION",
     "EffectFact",
     "ApprovalFact",

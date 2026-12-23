@@ -29,6 +29,30 @@ is a real content-addressed revision, while production catalog management
 remains deferred. A missing or mismatched referenced revision makes evaluation
 invalid.
 
+## Evaluator revision v1 (S1.12)
+
+`EVALUATOR_REVISION_V1` (`chaosagent.critical-evaluator`, revision `v1`) is v0
+plus a payment-state cross-check. v0 replays and compares only refunds and
+support tickets, so it never checks a payment row directly. One case is caught
+indirectly: the PostgreSQL service gives each refund row its payment's currency,
+so changing the currency of a payment that has a refund makes the reconstructed
+refund disagree and v0 reports `invalid`. Drift in payment status or amount, or
+in the currency of a payment without refunds, still passes under v0. v1 also
+replays payments from the Fixture with the effect ledger's own rule: only
+succeeded refunds count, a payment becomes `refunded` at its full amount and
+`partially_refunded` below it, and payments without a refund effect keep their
+Fixture status. Every payment row's identity, order, status, currency and amount
+must then equal the Run-local relational row. Drift, missing, extra or
+duplicated rows, and refund effects that contradict their payment are `invalid`,
+never `fail`. Gates, Ground Truth v0 and the Evaluation Result v0 contract are
+unchanged.
+
+v1 is never a default. Callers pass the exact `{id, revision, digest}` reference
+as `evaluator_revision`; an unsupported reference raises before the Run is
+touched. Loading a recorded result requires naming the revision that produced
+it. Campaigns v0, export bundle v0, the control plane, the demo and benchmark
+manifest v0 all evaluate with v0 and reject Runs recorded with v1.
+
 ## Critical gate families
 
 Ground Truth v0 expresses the eight architecture-approved V1 families without a
