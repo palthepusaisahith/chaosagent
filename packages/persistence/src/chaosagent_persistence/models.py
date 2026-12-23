@@ -155,7 +155,7 @@ class FixtureRevisionModel(Base):
 
 
 class AgentConfigurationRevisionModel(Base):
-    """Immutable identity/digest, optionally backed by a v0 canonical document."""
+    """Immutable identity/digest, optionally backed by a v0 or v1 canonical document."""
 
     __tablename__ = "agent_configuration_revisions"
     __table_args__ = (
@@ -168,7 +168,8 @@ class AgentConfigurationRevisionModel(Base):
         CheckConstraint(
             "(schema_version IS NULL AND canonical_document IS NULL) OR "
             "(schema_version IS NOT NULL AND "
-            "schema_version = 'chaosagent.agent-configuration/v0' AND "
+            "schema_version IN ('chaosagent.agent-configuration/v0', "
+            "'chaosagent.agent-configuration/v1') AND "
             "canonical_document IS NOT NULL AND "
             "jsonb_typeof(canonical_document) IS NOT DISTINCT FROM 'object' AND "
             "(canonical_document ->> 'schema_version') IS NOT DISTINCT FROM schema_version AND "

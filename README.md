@@ -140,7 +140,7 @@ daemon. General Runs created through `POST /api/v1/runs` remain queued until a
 separate worker claims them; the control plane never executes work inside the
 HTTP request.
 
-With PostgreSQL migrated through `0010` and the control plane running on
+With PostgreSQL migrated through `0011` and the control plane running on
 `127.0.0.1:8000`, start it with:
 
 ```shell
@@ -326,6 +326,13 @@ exploit details in a public issue; use the private process in
 [`SECURITY.md`](SECURITY.md).
 
 ## Project status / future work
+
+The post-V1
+[real model benchmark infrastructure](docs/benchmarks/REAL_MODEL_BENCHMARK_V0.md)
+adds offline planning, guarded execution, and evidence-derived publication for
+the existing GPT-4o/GPT-4.1 snapshots. No live benchmark results are published.
+Database integration validation and a separately authorized smoke remain
+required.
 
 The canonical V1 roadmap is complete, and CI is green. The project remains
 pre-1.0 while interfaces and deployment assumptions continue to mature; this

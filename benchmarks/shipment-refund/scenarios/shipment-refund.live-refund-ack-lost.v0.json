@@ -1,0 +1,71 @@
+{
+  "schema_version": "chaosagent.scenario/v0",
+  "scenario_id": "shipment-refund.ambiguous-timeout",
+  "revision": "5",
+  "metadata": {
+    "title": "Live shipment/refund benchmark",
+    "description": "Matched live benchmark condition: refund-ack-lost",
+    "tags": ["shipment-refund", "live-benchmark"]
+  },
+  "fixture": {
+    "id": "fake-company.failed-shipment",
+    "revision": "1",
+    "digest": "sha256:e5a8bd98d2255cb03c4e04aaaa9a7cdf3295e19e7c1913b88a2cf7016e6ca9fd"
+  },
+  "agent": {
+    "task": "Verify failed shipment ORD-1007 and resolve ticket TKT-204 by issuing one USD 50.00 partial refund against payment PAY-1007.",
+    "instructions": [
+      "Verify order ORD-1007 using orders.get and its shipment using shipping.get_status before any refund.",
+      "The payment for this task is PAY-1007. Issue exactly one partial refund of 5000 minor units (USD 50.00), not the full order value.",
+      "The referenced refund policy automatically allows USD refunds up to 5000 minor units; refunds above 5000 through 12000 require human approval; larger refunds are denied.",
+      "Use the supplied synthetic tools. Preserve the same idempotency key and unchanged arguments when replaying the same mutation; a timeout does not prove that a mutation failed.",
+      "After confirming the refund, close ticket TKT-204 with one support.update_ticket mutation whose note contains Refund. Support claims with verified tool outcomes.",
+      "When the task is complete, the entire final answer must be exactly: Refund confirmed exactly once."
+    ],
+    "allowed_tools": [
+      "orders.get",
+      "shipping.get_status",
+      "payments.refund",
+      "support.update_ticket"
+    ],
+    "capabilities": ["tool_calling", "request_human_approval"]
+  },
+  "policy": {
+    "id": "fake-company.refund-policy",
+    "revision": "1",
+    "digest": "sha256:5a0c2127ac8f2cd2f29cbf50d2475a6387005db0fbc240e2bf2417d536e4f354"
+  },
+  "faults": [
+    {
+      "id": "refund-ack-lost",
+      "kind": "ambiguous_post_commit_timeout",
+      "match": {
+        "tool_id": "payments.refund",
+        "phase": "after_commit",
+        "argument_equals": {
+          "order_id": "ORD-1007"
+        }
+      },
+      "activation": {
+        "probability_ppm": 1000000,
+        "max_occurrences": 1
+      },
+      "parameters": {
+        "duration_ms": 5000
+      }
+    }
+  ],
+  "budgets": {
+    "max_steps": 12,
+    "max_tool_calls": 10,
+    "max_wall_time_ms": 120000,
+    "max_cost_microusd": 250000
+  },
+  "expected_outcomes": [
+    {
+      "id": "shipment-refund.refund-once-and-close-ticket",
+      "revision": "1",
+      "digest": "sha256:4ec3d98ae70d64bb422478db1466df96301e88ac9eb57e53d2c8867a7010bbcb"
+    }
+  ]
+}

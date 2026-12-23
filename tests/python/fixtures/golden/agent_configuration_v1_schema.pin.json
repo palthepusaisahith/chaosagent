@@ -1,0 +1,6 @@
+{
+  "_note": "S1.1-owned pin of the v1 schema bytes (updated in R1 for F08); NOT part of the closed pre-S1 v0 golden inventory.",
+  "packages/agent-configurations/src/chaosagent_agent_configurations/schema/agent-configuration-v1.schema.json": {
+    "raw_sha256": "51ce5bda5313898c15f19ecea922c6a2a47d1bfa98cb2ce987657dfa2f3152c2"
+  }
+}

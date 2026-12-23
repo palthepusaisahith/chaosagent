@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Mapping
 from typing import Protocol, cast
 
-from chaosagent_agent_configurations import AgentConfiguration
+from chaosagent_agent_configurations import (
+    AGENT_CONFIGURATION_V0_SCHEMA_VERSION,
+    AgentConfiguration,
+)
 from chaosagent_agent_runtime import (
     AgentContext,
     AgentOutput,
@@ -17,6 +19,14 @@ from chaosagent_agent_runtime import (
     AgentProviderTimeout,
     AgentToolCall,
     AgentUsage,
+)
+from chaosagent_provider_common import (
+    AssistantTurn,
+    compile_strict_tool_schema,
+    iter_trajectory,
+    parse_tool_arguments,
+    plain_json,
+    tool_alias,
 )
 from openai import (
     APIConnectionError,
@@ -34,30 +44,11 @@ _MAX_PROVIDER_OUTPUT_ITEMS = 256
 _MAX_MESSAGE_CONTENT_ITEMS = 256
 _MAX_PROVIDER_TEXT_CHARS = 100_000
 _MAX_TOOL_ARGUMENT_JSON_CHARS = 65_536
-_PROVIDER_SCHEMA_DROPPED_KEYWORDS = frozenset({"$schema", "$id", "title", "minLength", "maxLength"})
-_PROVIDER_SCHEMA_SUPPORTED_KEYWORDS = frozenset(
-    {
-        "$defs",
-        "$ref",
-        "additionalProperties",
-        "anyOf",
-        "description",
-        "enum",
-        "exclusiveMaximum",
-        "exclusiveMinimum",
-        "format",
-        "items",
-        "maximum",
-        "maxItems",
-        "minimum",
-        "minItems",
-        "multipleOf",
-        "pattern",
-        "properties",
-        "required",
-        "type",
-    }
-)
+_LABEL = "OpenAI"
+
+
+class OpenAIResponsesConfigurationError(ValueError):
+    """The configuration cannot drive this adapter (raised before any client construction)."""
 
 
 class _Responses(Protocol):
@@ -82,6 +73,9 @@ class OpenAIResponsesAdapter:
         api_key: str | None = None,
     ) -> None:
         document = configuration.to_dict()
+        if document.get("schema_version") != AGENT_CONFIGURATION_V0_SCHEMA_VERSION:
+            # F04: never construct the Responses v0 adapter from another configuration version.
+            raise OpenAIResponsesConfigurationError("adapter requires Agent Configuration v0")
         self._configuration = configuration
         self._document = document
         self._accounting = cast(dict[str, object], document["token_accounting"])
@@ -203,7 +197,7 @@ class OpenAIResponsesAdapter:
 def _response_document(response: object) -> dict[str, object]:
     try:
         if isinstance(response, Mapping):
-            plain = _plain_json(response)
+            plain = plain_json(response)
             if not isinstance(plain, dict):
                 raise AgentOutputValidationError("OpenAI response object is malformed")
             return plain
@@ -220,15 +214,11 @@ def _response_document(response: object) -> dict[str, object]:
         raise AgentOutputValidationError("OpenAI response object is malformed") from None
 
 
-def _tool_alias(tool_id: str) -> str:
-    return "chaosagent_" + tool_id.replace(".", "__").replace("-", "_")
-
-
 def _tool_maps(context: AgentContext) -> tuple[list[dict[str, object]], dict[str, object]]:
     tools: list[dict[str, object]] = []
     aliases: dict[str, object] = {}
     for tool in context.tools:
-        alias = _tool_alias(tool.tool_id)
+        alias = tool_alias(tool.tool_id)
         if alias in aliases:
             raise AgentProviderError("authorized tool aliases collide")
         aliases[alias] = tool
@@ -237,7 +227,7 @@ def _tool_maps(context: AgentContext) -> tuple[list[dict[str, object]], dict[str
                 "type": "function",
                 "name": alias,
                 "description": tool.description,
-                "parameters": _openai_tool_schema(tool.input_schema),
+                "parameters": compile_strict_tool_schema(tool.input_schema, label=_LABEL),
                 "strict": True,
             }
         )
@@ -262,60 +252,25 @@ def _trajectory_input(context: AgentContext) -> list[dict[str, object]]:
     items: list[dict[str, object]] = [
         {"role": "user", "content": [{"type": "input_text", "text": context.task}]}
     ]
-    call_ids: dict[str, str] = {}
-    result_counts: dict[str, int] = {}
-    for turn in context.trajectory:
-        kind = turn.get("kind")
-        if kind == "assistant":
-            text = turn.get("text")
-            if isinstance(text, str) and text:
+    for turn in iter_trajectory(context):
+        if isinstance(turn, AssistantTurn):
+            if turn.text:
                 items.append(
-                    {"role": "assistant", "content": [{"type": "output_text", "text": text}]}
+                    {"role": "assistant", "content": [{"type": "output_text", "text": turn.text}]}
                 )
-            calls = turn.get("tool_calls")
-            if not isinstance(calls, list | tuple):
-                raise AgentProviderError("durable trajectory is malformed")
-            for call in calls:
-                if not isinstance(call, Mapping):
-                    raise AgentProviderError("durable trajectory is malformed")
-                logical_id = call.get("logical_call_id")
-                call_id = call.get("call_id")
-                tool_id = call.get("tool_id")
-                arguments = call.get("arguments")
-                if not all(isinstance(value, str) for value in (logical_id, call_id, tool_id)):
-                    raise AgentProviderError("durable trajectory is malformed")
-                assert isinstance(logical_id, str)
-                assert isinstance(call_id, str)
-                assert isinstance(tool_id, str)
-                call_ids[logical_id] = call_id
+            for call in turn.calls:
                 items.append(
                     {
                         "type": "function_call",
-                        "call_id": call_id,
-                        "name": _tool_alias(tool_id),
-                        "arguments": json.dumps(
-                            _plain_json(arguments), sort_keys=True, separators=(",", ":")
-                        ),
+                        "call_id": call.call_id,
+                        "name": tool_alias(call.tool_id),
+                        "arguments": call.arguments_json,
                     }
                 )
             continue
-        if kind != "tool":
-            raise AgentProviderError("durable trajectory is malformed")
-        logical = turn.get("logical_call_id")
-        if not isinstance(logical, str) or logical not in call_ids:
-            raise AgentProviderError("durable trajectory is malformed")
-        count = result_counts.get(logical, 0)
-        result_counts[logical] = count + 1
-        outcome = {
-            "outcome": turn.get("outcome"),
-            "output": turn.get("output"),
-            "error": turn.get("error"),
-            "approval_id": turn.get("approval_id"),
-        }
-        encoded = json.dumps(_plain_json(outcome), sort_keys=True, separators=(",", ":"))
-        if count == 0:
+        if turn.repeat == 0:
             items.append(
-                {"type": "function_call_output", "call_id": call_ids[logical], "output": encoded}
+                {"type": "function_call_output", "call_id": turn.call_id, "output": turn.encoded}
             )
         else:
             items.append(
@@ -324,7 +279,7 @@ def _trajectory_input(context: AgentContext) -> list[dict[str, object]]:
                     "content": [
                         {
                             "type": "input_text",
-                            "text": "ChaosAgent retry/approval outcome: " + encoded,
+                            "text": "ChaosAgent retry/approval outcome: " + turn.encoded,
                         }
                     ],
                 }
@@ -351,15 +306,6 @@ def _collect_message_text(item: dict[str, object], target: list[str], current_ch
     return current_chars
 
 
-def _reject_duplicate_argument_keys(pairs: list[tuple[str, object]]) -> dict[str, object]:
-    result: dict[str, object] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate JSON object key")
-        result[key] = value
-    return result
-
-
 def _function_call(item: dict[str, object], aliases: dict[str, object]) -> AgentToolCall:
     name = item.get("name")
     call_id = item.get("call_id")
@@ -373,18 +319,9 @@ def _function_call(item: dict[str, object], aliases: dict[str, object]) -> Agent
     tool = aliases.get(name)
     if tool is None:
         raise AgentOutputValidationError("OpenAI requested an unauthorized function")
-    if len(raw_arguments) > _MAX_TOOL_ARGUMENT_JSON_CHARS:
-        raise AgentOutputValidationError("OpenAI function arguments exceed the supported limit")
-    try:
-        arguments = json.loads(
-            raw_arguments,
-            object_pairs_hook=_reject_duplicate_argument_keys,
-            parse_constant=lambda value: (_ for _ in ()).throw(ValueError(value)),
-        )
-    except (json.JSONDecodeError, RecursionError, TypeError, ValueError):
-        raise AgentOutputValidationError("OpenAI function arguments are malformed JSON") from None
-    if not isinstance(arguments, dict):
-        raise AgentOutputValidationError("OpenAI function arguments must be an object")
+    arguments = parse_tool_arguments(
+        raw_arguments, max_chars=_MAX_TOOL_ARGUMENT_JSON_CHARS, label=_LABEL
+    )
     return AgentToolCall(
         call_id,
         cast(str, getattr(tool, "tool_id")),
@@ -449,81 +386,3 @@ def _usage(value: object, accounting: dict[str, object]) -> AgentUsage:
     if cost > _SAFE_INTEGER:
         raise AgentOutputValidationError("OpenAI accounted cost exceeds the supported range")
     return AgentUsage(input_tokens, output_tokens, cost)
-
-
-def _openai_tool_schema(value: object) -> dict[str, object]:
-    """Compile the authoritative Tool schema to OpenAI's strict supported subset."""
-    compiled = _compile_schema_node(value, path="$")
-    if not isinstance(compiled, dict):
-        raise AgentProviderError("authorized tool schema root is invalid")
-    if compiled.get("type") != "object" or "anyOf" in compiled:
-        raise AgentProviderError("authorized tool schema root must be an object")
-    return compiled
-
-
-def _compile_schema_node(value: object, *, path: str) -> object:
-    if isinstance(value, Mapping):
-        source = dict(value)
-        unsupported = (
-            set(source) - _PROVIDER_SCHEMA_SUPPORTED_KEYWORDS - _PROVIDER_SCHEMA_DROPPED_KEYWORDS
-        )
-        if unsupported:
-            raise AgentProviderError("authorized tool schema is not OpenAI strict-compatible")
-        compiled: dict[str, object] = {}
-        for key, item in source.items():
-            if key in _PROVIDER_SCHEMA_DROPPED_KEYWORDS:
-                continue
-            if key in {"properties", "$defs"}:
-                if not isinstance(item, Mapping):
-                    raise AgentProviderError("authorized tool schema is malformed")
-                compiled[key] = {
-                    str(name): _compile_schema_node(child, path=f"{path}.{key}.{name}")
-                    for name, child in item.items()
-                }
-            elif key in {"items"}:
-                compiled[key] = _compile_schema_node(item, path=f"{path}.{key}")
-            elif key == "anyOf":
-                if not isinstance(item, list) or not item:
-                    raise AgentProviderError("authorized tool schema is malformed")
-                compiled[key] = [
-                    _compile_schema_node(child, path=f"{path}.anyOf") for child in item
-                ]
-            else:
-                compiled[key] = _plain_json(item)
-        if "enum" in compiled and "type" not in compiled:
-            enum_values = compiled["enum"]
-            if (
-                isinstance(enum_values, list)
-                and enum_values
-                and all(isinstance(item, str) for item in enum_values)
-            ):
-                compiled["type"] = "string"
-            else:
-                raise AgentProviderError("authorized tool enum has no representable strict type")
-        if compiled.get("type") == "object":
-            properties = compiled.get("properties")
-            required = compiled.get("required")
-            if (
-                not isinstance(properties, dict)
-                or not isinstance(required, list)
-                or set(required) != set(properties)
-                or compiled.get("additionalProperties") is not False
-            ):
-                raise AgentProviderError("authorized tool object is not OpenAI strict-compatible")
-        reference = compiled.get("$ref")
-        if reference is not None and (
-            not isinstance(reference, str) or not reference.startswith("#/$defs/")
-        ):
-            raise AgentProviderError("authorized tool schema reference is unsupported")
-        return compiled
-    if isinstance(value, list):
-        return [_compile_schema_node(item, path=path) for item in value]
-    return value
-
-
-def _plain_json(value: object) -> object:
-    if isinstance(value, Mapping):
-        return {str(key): _plain_json(item) for key, item in value.items()}
-    if isinstance(value, list | tuple):
-        return [_plain_json(item) for item in value]
-    return value

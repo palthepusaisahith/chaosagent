@@ -93,6 +93,27 @@ class AgentProviderTimeout(AgentProviderError):
     """The provider invocation exceeded its adapter-owned timeout."""
 
 
+class AgentProviderRateLimited(AgentProviderError):
+    """The provider refused the request for rate or quota reasons (for example HTTP 429).
+
+    Infrastructure, never a model failure: maps to ``infra_error/provider_rate_limited``.
+    """
+
+
+class AgentProviderProtocolError(AgentProviderError):
+    """The provider response violated its declared protocol or compatibility profile.
+
+    Provider drift, not model content: maps to ``infra_error/provider_protocol_error``.
+    """
+
+
+class AgentProviderOutputTruncated(AgentProviderError):
+    """The provider stopped at the configured output limit before a usable response.
+
+    Maps to ``infra_error/provider_output_truncated``.
+    """
+
+
 class AgentOutputValidationError(ValueError):
     """The adapter returned a structurally unsafe or unsupported response."""
 
@@ -513,6 +534,15 @@ def _execute_run(
             except AgentProviderTimeout:
                 failure_target = "timed_out"
                 failure_code = "provider_timeout"
+            except AgentProviderRateLimited:
+                failure_target = "infra_error"
+                failure_code = "provider_rate_limited"
+            except AgentProviderProtocolError:
+                failure_target = "infra_error"
+                failure_code = "provider_protocol_error"
+            except AgentProviderOutputTruncated:
+                failure_target = "infra_error"
+                failure_code = "provider_output_truncated"
             except AgentProviderError:
                 failure_target = "infra_error"
                 failure_code = "provider_error"

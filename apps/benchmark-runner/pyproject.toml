@@ -1,0 +1,48 @@
+[project]
+name = "chaosagent-benchmark-runner"
+version = "0.1.0"
+description = "Guarded live shipment/refund benchmark orchestration and offline publication"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "chaosagent-agent-configurations",
+    "chaosagent-agent-runtime",
+    "chaosagent-demo-runner",
+    "chaosagent-evaluators",
+    "chaosagent-evidence",
+    "chaosagent-exports",
+    "chaosagent-faults",
+    "chaosagent-fixtures",
+    "chaosagent-persistence",
+    "chaosagent-policies",
+    "chaosagent-provider-chat-completions",
+    "chaosagent-provider-openai",
+    "chaosagent-scenarios",
+    "jsonschema==4.26.0",
+    "rfc8785==0.1.4",
+    "sqlalchemy==2.0.52",
+]
+
+[project.scripts]
+chaosagent-benchmark = "chaosagent_benchmark_runner.cli:main"
+
+[tool.uv.sources]
+chaosagent-agent-configurations = { workspace = true }
+chaosagent-agent-runtime = { workspace = true }
+chaosagent-demo-runner = { workspace = true }
+chaosagent-evaluators = { workspace = true }
+chaosagent-evidence = { workspace = true }
+chaosagent-exports = { workspace = true }
+chaosagent-faults = { workspace = true }
+chaosagent-fixtures = { workspace = true }
+chaosagent-persistence = { workspace = true }
+chaosagent-policies = { workspace = true }
+chaosagent-provider-chat-completions = { workspace = true }
+chaosagent-provider-openai = { workspace = true }
+chaosagent-scenarios = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/chaosagent_benchmark_runner"]

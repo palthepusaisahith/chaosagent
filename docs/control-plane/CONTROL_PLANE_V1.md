@@ -8,7 +8,7 @@ independent of the `v0` versions used by stored domain contracts.
 
 ## Running locally
 
-Apply the existing migrations through `0010`, configure a non-production
+Apply the existing migrations through `0011`, configure a non-production
 PostgreSQL database and the Ground Truth revisions referenced by the Scenarios
 you will evaluate or export, then start the ASGI factory from the repository
 root:

@@ -22,10 +22,12 @@ build-constraint-dependencies = ["hatchling==1.32.0"]
 
 [tool.uv.workspace]
 members = [
+    "apps/benchmark-runner",
     "apps/demo-runner",
     "packages/agent-configurations",
     "packages/agent-runtime",
     "packages/faults",
+    "packages/providers-chat-completions",
     "packages/providers-openai",
     "packages/evidence",
     "packages/evaluators",
@@ -33,6 +35,7 @@ members = [
     "packages/fixtures",
     "packages/persistence",
     "packages/policies",
+    "packages/provider-common",
     "packages/scenarios",
     "packages/tool-gateway",
     "packages/telemetry",
@@ -53,10 +56,12 @@ quote-style = "double"
 python_version = "3.12"
 strict = true
 files = [
+    "apps/benchmark-runner/src",
     "apps/demo-runner/src",
     "packages/agent-configurations/src",
     "packages/agent-runtime/src",
     "packages/faults/src",
+    "packages/providers-chat-completions/src",
     "packages/providers-openai/src",
     "packages/evidence/src",
     "packages/evaluators/src",
@@ -64,6 +69,7 @@ files = [
     "packages/fixtures/src",
     "packages/persistence/src",
     "packages/policies/src",
+    "packages/provider-common/src",
     "packages/scenarios/src",
     "packages/tool-gateway/src",
     "packages/telemetry/src",
